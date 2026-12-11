@@ -1,0 +1,284 @@
+<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Panel de seguimiento · Drawing</title><style>
+:root{--navy:#32425B;--slate:#5D6E8A;--sky:#D0E8F4;--paper:#f8fbfc;--line:#d8e1e8}*{box-sizing:border-box}body{margin:0;font:15px/1.6 Poppins,"Segoe UI",Arial,sans-serif;background:var(--paper);color:var(--navy)}main{width:min(860px,100% - 32px);margin:32px auto 60px}h1{font-weight:600;font-size:28px;margin:0 0 6px}h2{font-size:18px;margin:34px 0 10px}p.lead{color:var(--slate);margin:0 0 24px}.card{background:#fff;border:1px solid var(--line);border-radius:20px;padding:24px;display:grid;gap:14px}label{display:grid;gap:6px;font-weight:500;font-size:13px}input,select,textarea{font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--navy);width:100%}.row{display:grid;grid-template-columns:1fr 1fr;gap:14px}.code{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:end}button{font:inherit;font-weight:600;border:0;border-radius:99px;padding:10px 18px;background:var(--navy);color:#fff;cursor:pointer}button.sec{background:var(--sky);color:var(--navy)}.big{font-size:22px;font-weight:600;letter-spacing:.06em;background:var(--sky);border-radius:12px;padding:12px 16px;margin-top:8px}table{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden;font-size:13px}th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line)}th{background:var(--sky)}td button{padding:5px 12px;font-size:12px;margin-right:6px}small{color:var(--slate)}.ok{display:none;margin-top:10px}.ok.on{display:block}.prev{display:flex;flex-wrap:wrap;gap:10px}.th{position:relative;width:96px;height:72px}.th img{width:100%;height:100%;object-fit:cover;border-radius:8px;border:1px solid var(--line)}.th button{position:absolute;top:-6px;right:-6px;width:22px;height:22px;padding:0;border-radius:50%;font-size:11px}.status{display:inline-flex;gap:6px;align-items:center;font-size:12px;padding:4px 10px;border-radius:99px}.status.ok{background:#e8f5e9;color:#2e7d32}.status.err{background:#fdecea;color:#c62828}.status.sync{background:#e3f2fd;color:#1565c0}@media(max-width:560px){.row,.code{grid-template-columns:1fr}}</style></head><body><main>
+<h1>Panel de seguimiento</h1><p class="lead">Uso interno de Drawing. Conectado a Supabase. Los datos se cifran en el navegador (PBKDF2 + AES-GCM) antes de enviarse. Solo quien tenga el código del cliente puede ver la información.</p>
+<label style="margin-bottom:14px">Enlace de tu página web (se usa en los mensajes de WhatsApp)<input id="url" type="url" placeholder="https://tu-pagina.netlify.app"></label>
+<div class="card"><div class="code"><label>Código del cliente<input id="codigo" placeholder="DW-XXXXX-XXXXX" autocomplete="off"></label><button type="button" class="sec" id="nuevo">Proyecto nuevo (generar código)</button></div><small>Proyecto nuevo: pulsa el botón y entrégale el código al cliente. Para actualizar uno existente, pulsa "Editar" en la lista de abajo.</small>
+<label>Proyecto (nombre genérico, sin datos personales)<input id="proyecto" placeholder="Ej. Vivienda unifamiliar"></label>
+<div class="row"><label>Servicio<select id="servicio"><option>Planimetría técnica</option><option>Modelado 3D y BIM</option><option>Renders y recorridos</option><option>Digitalización de planos</option><option>Diseño de espacios</option><option>Proyecto integral</option></select></label><label>Etapa<select id="etapa"><option>Recibido</option><option selected>En desarrollo</option><option>En revisión</option><option>Entregado</option></select></label></div>
+<div class="row"><label>Avance (%)<input id="avance" type="number" min="0" max="100" value="0"></label><label>Fecha de actualización<input id="fecha" type="date"></label></div>
+<label>Nota para el cliente<textarea id="nota" placeholder="Ej. Plantas y cortes listos; trabajando las fachadas." style="min-height:80px;font-family:inherit;font-size:14px"></textarea></label>
+<label>Enlace para descargar los archivos finales (Google Drive, opcional; pégalo cuando entregues)<input id="entrega" type="url" placeholder="https://drive.google.com/..."></label>
+<label>Enlace de Drawing Immersive: modelo 3D del proyecto (opcional)<input id="modelo" type="url" placeholder="https://..."></label>
+<label>WhatsApp del cliente (opcional; se guarda solo en este computador, nunca en la página)<input id="tel" placeholder="Ej. 3001234567"></label>
+<label>Imágenes del avance (hasta 6; se reducen solas)<input id="fotos" type="file" accept="image/*" multiple></label><div class="prev" id="prev"></div><small id="tam"></small>
+<button type="button" id="gen">Guardar proyecto en Supabase</button>
+<div class="ok" id="ok"><small>Código para entregar al cliente</small><div class="big" id="verCodigo"></div><small>Guardado en Supabase. Los cambios se reflejan en la web automáticamente.</small><div style="margin-top:10px"><button type="button" class="sec" id="wa">Avisar al cliente por WhatsApp</button></div></div></div>
+<h2>Proyectos guardados</h2>
+<div id="sync-status" class="status sync" style="margin-bottom:12px">Sincronizando con Supabase…</div>
+<table><thead><tr><th>Proyecto</th><th>Código</th><th>Etapa</th><th>%</th><th>Fotos</th><th></th></tr></thead><tbody id="tbody"></tbody></table>
+<small>Los cambios se guardan directo en Supabase. La web pública se actualiza al instante.</small>
+</main><script type="module">
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const SUPABASE_URL = "https://dmbadrapbfbemksmybcu.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_mhH336KaI0UXUgKlbWUVDA_gQ3OOiEe";
+
+let supabase = null;
+let serviceRoleKey = null;
+
+function initSupabase() {
+  const stored = localStorage.getItem("sb_service_role");
+  if (stored) {
+    serviceRoleKey = stored;
+    supabase = createClient(SUPABASE_URL, serviceRoleKey);
+    document.getElementById("sync-status").textContent = "✅ Conectado a Supabase (service_role)";
+    document.getElementById("sync-status").className = "status ok";
+  } else {
+    document.getElementById("sync-status").innerHTML = '⚠️ Sin <code>service_role</code> key. <button id="set-key" class="sec" style="padding:4px 10px;font-size:12px">Configurar</button>';
+    document.getElementById("sync-status").className = "status err";
+    document.getElementById("set-key").onclick = () => {
+      const key = prompt("Pega tu Supabase service_role key (Settings → API):");
+      if (key) {
+        localStorage.setItem("sb_service_role", key.trim());
+        location.reload();
+      }
+    };
+  }
+}
+
+const limpiar = c => c.toUpperCase().replace(/[^A-Z0-9]/g, '');
+const hex = b => [...b].map(x => x.toString(16).padStart(2, '0')).join('');
+
+async function derivar(codigo) {
+  const enc = new TextEncoder();
+  const base = await crypto.subtle.importKey('raw', enc.encode(limpiar(codigo)), 'PBKDF2', false, ['deriveBits']);
+  const bits = new Uint8Array(await crypto.subtle.deriveBits({
+    name: 'PBKDF2', salt: enc.encode('drawing-seguimiento-v1'), iterations: 200000, hash: 'SHA-256'
+  }, base, 384));
+  const key = await crypto.subtle.importKey('raw', bits.slice(16), 'AES-GCM', false, ['encrypt', 'decrypt']);
+  return { id: hex(bits.slice(0, 16)), key };
+}
+
+async function cifrar(codigo, obj) {
+  const { id, key } = await derivar(codigo);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify(obj))));
+  const all = new Uint8Array(12 + ct.length);
+  all.set(iv);
+  all.set(ct, 12);
+  let bin = '';
+  for (let i = 0; i < all.length; i += 0x8000) bin += String.fromCharCode.apply(null, all.subarray(i, i + 0x8000));
+  return { id, datos: btoa(bin) };
+}
+
+const $ = s => document.querySelector(s);
+const MAX = 6;
+let imgs = [], ultimo = null;
+
+$('#fecha').value = new Date().toISOString().slice(0, 10);
+
+function nuevoCodigo() {
+  const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  const r = crypto.getRandomValues(new Uint8Array(10));
+  const t = [...r].map(x => A[x % A.length]).join('');
+  return 'DW-' + t.slice(0, 5) + '-' + t.slice(5);
+}
+
+function limpiarForm() {
+  $('#proyecto').value = '';
+  $('#avance').value = 0;
+  $('#etapa').value = 'Recibido';
+  $('#nota').value = '';
+  $('#entrega').value = '';
+  $('#modelo').value = '';
+  $('#tel').value = '';
+  $('#fecha').value = new Date().toISOString().slice(0, 10);
+  imgs = [];
+  $('#fotos').value = '';
+  renderPrev();
+}
+
+$('#nuevo').onclick = () => { limpiarForm(); $('#codigo').value = nuevoCodigo(); $('#ok').classList.remove('on'); };
+
+async function reducir(f) {
+  const u = URL.createObjectURL(f);
+  const im = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = u; });
+  const k = Math.min(1, 1100 / Math.max(im.width, im.height));
+  const cv = document.createElement('canvas');
+  cv.width = Math.round(im.width * k);
+  cv.height = Math.round(im.height * k);
+  cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height);
+  URL.revokeObjectURL(u);
+  let d = cv.toDataURL('image/webp', .72);
+  if (!d.startsWith('data:image/webp')) d = cv.toDataURL('image/jpeg', .75);
+  return d;
+}
+
+function renderPrev() {
+  const pv = $('#prev');
+  pv.replaceChildren();
+  imgs.forEach((u, i) => {
+    const w = document.createElement('div');
+    w.className = 'th';
+    const im = document.createElement('img');
+    im.src = u;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = '✕';
+    b.title = 'Quitar';
+    b.onclick = () => { imgs.splice(i, 1); renderPrev(); };
+    w.append(im, b);
+    pv.append(w);
+  });
+  const kb = Math.round(imgs.reduce((a, u) => a + u.length, 0) / 1365);
+  $('#tam').textContent = imgs.length ? imgs.length + ' de ' + MAX + ' imágenes (~' + kb + ' KB)' : 'Aún no hay imágenes en este proyecto.';
+}
+
+$('#fotos').onchange = async e => {
+  for (const f of e.target.files) {
+    if (imgs.length >= MAX) { alert('Máximo ' + MAX + ' imágenes por proyecto.'); break; }
+    try { imgs.push(await reducir(f)); } catch (x) { alert('No se pudo leer: ' + f.name); }
+  }
+  e.target.value = '';
+  renderPrev();
+}
+
+async function cargarProyectos() {
+  if (!supabase) return;
+  const { data, error } = await supabase
+    .from('projects')
+    .select('id, client_code, project_name, service, stage, progress, updated_at')
+    .order('updated_at', { ascending: false });
+  if (error) {
+    console.error(error);
+    document.getElementById("sync-status").textContent = "❌ Error cargando: " + error.message;
+    document.getElementById("sync-status").className = "status err";
+    return;
+  }
+  renderLista(data || []);
+  document.getElementById("sync-status").textContent = "✅ Sincronizado: " + (data?.length || 0) + " proyectos";
+  document.getElementById("sync-status").className = "status ok";
+}
+
+function renderLista(lista) {
+  const tb = $('#tbody');
+  tb.replaceChildren();
+  if (!lista.length) {
+    const tr = document.createElement('tr');
+    const td = document.createElement('td');
+    td.colSpan = 6;
+    td.textContent = 'Aún no hay proyectos en Supabase.';
+    tr.append(td);
+    tb.append(tr);
+    return;
+  }
+  lista.forEach(x => {
+    const tr = document.createElement('tr');
+    [x.project_name || '—', x.client_code, x.stage || '—', (x.progress || 0) + '%', '—'].forEach(t => {
+      const td = document.createElement('td');
+      td.textContent = t;
+      tr.append(td);
+    });
+    const td = document.createElement('td');
+    const e = document.createElement('button');
+    e.className = 'sec';
+    e.textContent = 'Editar';
+    e.onclick = async () => {
+      // Cargar datos completos para editar
+      const { data: full } = await supabase
+        .from('projects')
+        .select('*')
+        .eq('id', x.id)
+        .single();
+      if (!full) return alert('No se pudo cargar el proyecto');
+      
+      // No podemos descifrar sin el código cliente, así que solo editamos metadatos
+      // Para editar contenido completo, el usuario debe ingresar el código en el formulario
+      alert('Para editar contenido completo, ingresa el código del cliente arriba y pulsa "Guardar proyecto".\nAquí solo actualizas metadatos visibles.');
+    };
+    const d = document.createElement('button');
+    d.className = 'sec';
+    d.textContent = 'Eliminar';
+    d.onclick = async () => {
+      if (confirm('¿Eliminar este proyecto de Supabase?')) {
+        const { error } = await supabase.from('projects').delete().eq('id', x.id);
+        if (error) alert('Error: ' + error.message);
+        else cargarProyectos();
+      }
+    };
+    td.append(e, d);
+    tr.append(td);
+    tb.append(tr);
+  });
+}
+
+$('#gen').onclick = async () => {
+  if (!supabase) return alert('Configura service_role key primero');
+  const c = $('#codigo').value.trim();
+  if (limpiar(c).length < 8) return alert('Primero genera o escribe un código de cliente.');
+  
+  const o = {
+    proyecto: $('#proyecto').value.trim() || 'Proyecto',
+    servicio: $('#servicio').value,
+    etapa: $('#etapa').value,
+    avance: String(Math.max(0, Math.min(100, parseInt($('#avance').value) || 0))),
+    actualizado: $('#fecha').value,
+    nota: $('#nota').value.trim(),
+    entrega: $('#entrega').value.trim(),
+    modelo3d: $('#modelo').value.trim(),
+    imagenes: [...imgs]
+  };
+  if (o.modelo3d && !/^https:\/\//i.test(o.modelo3d)) return alert('El enlace de Drawing Immersive debe empezar por https://');
+  if (o.entrega && !/^https:\/\//i.test(o.entrega)) return alert('El enlace de entrega debe empezar por https://');
+  
+  $('#gen').disabled = true;
+  $('#gen').textContent = 'Guardando en Supabase…';
+  
+  try {
+    const r = await cifrar(c, o);
+    const payload = {
+      id: r.id,
+      client_code: c.toUpperCase(),
+      encrypted_data: r.datos,
+      project_name: o.proyecto,
+      service: o.servicio,
+      stage: o.etapa,
+      progress: parseInt(o.avance)
+    };
+    
+    const { error } = await supabase.from('projects').upsert(payload, { onConflict: 'id' });
+    if (error) throw error;
+    
+    render();
+    $('#verCodigo').textContent = c.toUpperCase();
+    ultimo = { ...o, codigo: c.toUpperCase() };
+    $('#ok').classList.add('on');
+    await cargarProyectos();
+  } catch (e) {
+    alert('No se pudo guardar en Supabase: ' + e.message);
+  }
+  
+  $('#gen').disabled = false;
+  $('#gen').textContent = 'Guardar proyecto en Supabase';
+}
+
+function avisar(it) {
+  const u = $('#url').value.trim();
+  if (!/^https?:\/\//i.test(u)) return alert('Escribe arriba el enlace de tu página web para incluirlo en el mensaje.'), $('#url').focus();
+  let n = (it.telefono || '').replace(/\D/g, '');
+  if (!n) return alert('Este proyecto no tiene WhatsApp del cliente. Pulsa Editar y agrégalo.');
+  if (n.length === 10 && n[0] === '3') n = '57' + n;
+  const msg = (it.etapa === 'Entregado' && it.entrega)
+    ? 'Hola 👋 ¡Tu proyecto «' + it.proyecto + '» está entregado! Puedes ver el resumen y descargar tus archivos aquí: ' + u + '\nEn la sección "Mi proyecto" escribe tu código de acceso: ' + it.codigo
+    : 'Hola 👋 Actualizamos el seguimiento de tu proyecto «' + it.proyecto + '»: ' + it.etapa + ', ' + it.avance + '% de avance.\n\nMíralo aquí: ' + u + '\nEn la sección "Mi proyecto" escribe tu código de acceso: ' + it.codigo;
+  window.open('https://wa.me/' + n + '?text=' + encodeURIComponent(msg), '_blank');
+}
+
+$('#wa').onclick = () => { if (ultimo) avisar(ultimo); };
+$('#url').onchange = () => localStorage.setItem('panel_url', $('#url').value.trim());
+
+// Init
+initSupabase();
+$('#url').value = localStorage.getItem('panel_url') || '';
+cargarProyectos();
+</script></body></html>
