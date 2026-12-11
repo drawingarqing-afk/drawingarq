@@ -1,0 +1,24 @@
+{
+  "name": "drawing-web",
+  "version": "1.0.0",
+  "description": "Sitio estático para **Drawing** (estudio de desarrollo gráfico de arquitectura e ingeniería) con panel de seguimiento de proyectos cifrado client-side y backend en **Supabase**.",
+  "main": "datos.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sebasossa223/drawing-web.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/sebasossa223/drawing-web/issues"
+  },
+  "homepage": "https://github.com/sebasossa223/drawing-web#readme",
+  "dependencies": {
+    "@supabase/supabase-js": "^2.120.0"
+  }
+}
