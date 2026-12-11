@@ -1,0 +1,6 @@
+name = "drawing-web"
+main = "workers/save-project.js"
+compatibility_date = "2024-12-11"
+
+[vars]
+SUPABASE_URL = "https://dmbadrapbfbemksmybcu.supabase.co"

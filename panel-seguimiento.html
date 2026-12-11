@@ -18,33 +18,7 @@
 <table><thead><tr><th>Proyecto</th><th>Código</th><th>Etapa</th><th>%</th><th>Fotos</th><th></th></tr></thead><tbody id="tbody"></tbody></table>
 <small>Los cambios se guardan directo en Supabase. La web pública se actualiza al instante.</small>
 </main><script type="module">
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-
 const SUPABASE_URL = "https://dmbadrapbfbemksmybcu.supabase.co";
-const SUPABASE_ANON_KEY = "sb_publishable_mhH336KaI0UXUgKlbWUVDA_gQ3OOiEe";
-
-let supabase = null;
-let serviceRoleKey = null;
-
-function initSupabase() {
-  const stored = localStorage.getItem("sb_service_role");
-  if (stored) {
-    serviceRoleKey = stored;
-    supabase = createClient(SUPABASE_URL, serviceRoleKey);
-    document.getElementById("sync-status").textContent = "✅ Conectado a Supabase (service_role)";
-    document.getElementById("sync-status").className = "status ok";
-  } else {
-    document.getElementById("sync-status").innerHTML = '⚠️ Sin <code>service_role</code> key. <button id="set-key" class="sec" style="padding:4px 10px;font-size:12px">Configurar</button>';
-    document.getElementById("sync-status").className = "status err";
-    document.getElementById("set-key").onclick = () => {
-      const key = prompt("Pega tu Supabase service_role key (Settings → API):");
-      if (key) {
-        localStorage.setItem("sb_service_role", key.trim());
-        location.reload();
-      }
-    };
-  }
-}
 
 const limpiar = c => c.toUpperCase().replace(/[^A-Z0-9]/g, '');
 const hex = b => [...b].map(x => x.toString(16).padStart(2, '0')).join('');
@@ -144,20 +118,18 @@ $('#fotos').onchange = async e => {
 }
 
 async function cargarProyectos() {
-  if (!supabase) return;
-  const { data, error } = await supabase
-    .from('projects')
-    .select('id, client_code, project_name, service, stage, progress, updated_at')
-    .order('updated_at', { ascending: false });
-  if (error) {
-    console.error(error);
-    document.getElementById("sync-status").textContent = "❌ Error cargando: " + error.message;
+  try {
+    const resp = await fetch('/api/list-projects');
+    if (!resp.ok) throw new Error('Error cargando proyectos');
+    const data = await resp.json();
+    renderLista(data || []);
+    document.getElementById("sync-status").textContent = "✅ Sincronizado: " + (data?.length || 0) + " proyectos";
+    document.getElementById("sync-status").className = "status ok";
+  } catch (e) {
+    console.error(e);
+    document.getElementById("sync-status").textContent = "❌ Error cargando: " + e.message;
     document.getElementById("sync-status").className = "status err";
-    return;
   }
-  renderLista(data || []);
-  document.getElementById("sync-status").textContent = "✅ Sincronizado: " + (data?.length || 0) + " proyectos";
-  document.getElementById("sync-status").className = "status ok";
 }
 
 function renderLista(lista) {
@@ -213,7 +185,6 @@ function renderLista(lista) {
 }
 
 $('#gen').onclick = async () => {
-  if (!supabase) return alert('Configura service_role key primero');
   const c = $('#codigo').value.trim();
   if (limpiar(c).length < 8) return alert('Primero genera o escribe un código de cliente.');
   
@@ -232,7 +203,7 @@ $('#gen').onclick = async () => {
   if (o.entrega && !/^https:\/\//i.test(o.entrega)) return alert('El enlace de entrega debe empezar por https://');
   
   $('#gen').disabled = true;
-  $('#gen').textContent = 'Guardando en Supabase…';
+  $('#gen').textContent = 'Guardando…';
   
   try {
     const r = await cifrar(c, o);
@@ -246,16 +217,20 @@ $('#gen').onclick = async () => {
       progress: parseInt(o.avance)
     };
     
-    const { error } = await supabase.from('projects').upsert(payload, { onConflict: 'id' });
-    if (error) throw error;
+    const resp = await fetch('/api/save-project', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const result = await resp.json();
+    if (!resp.ok) throw new Error(result.error || 'Error guardando');
     
-    render();
     $('#verCodigo').textContent = c.toUpperCase();
     ultimo = { ...o, codigo: c.toUpperCase() };
     $('#ok').classList.add('on');
     await cargarProyectos();
   } catch (e) {
-    alert('No se pudo guardar en Supabase: ' + e.message);
+    alert('No se pudo guardar: ' + e.message);
   }
   
   $('#gen').disabled = false;
@@ -278,7 +253,6 @@ $('#wa').onclick = () => { if (ultimo) avisar(ultimo); };
 $('#url').onchange = () => localStorage.setItem('panel_url', $('#url').value.trim());
 
 // Init
-initSupabase();
 $('#url').value = localStorage.getItem('panel_url') || '';
 cargarProyectos();
 </script></body></html>
