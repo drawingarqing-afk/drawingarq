@@ -13,28 +13,45 @@ export default {
     }
 
     if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) {
-      return new Response(JSON.stringify({ error: "Faltan variables de Supabase en Cloudflare" }), {
-        status: 500,
-        headers: corsHeaders
-      });
+      return new Response(
+        JSON.stringify({ error: "Faltan SUPABASE_URL o SUPABASE_SERVICE_ROLE_KEY en Cloudflare" }),
+        { status: 500, headers: corsHeaders }
+      );
     }
 
+    const verificarToken = () => {
+      if (!env.ADMIN_TOKEN) return true;
+      const auth = request.headers.get("Authorization") || "";
+      return auth === `Bearer ${env.ADMIN_TOKEN}`;
+    };
+
+    // 1. Listar proyectos (GET /api/list-projects)
     if (url.pathname === "/api/list-projects" && request.method === "GET") {
-      const endpoint = `${env.SUPABASE_URL}/rest/v1/projects?select=id,client_code,project_name,service,stage,progress&order=client_code.asc`;
-      const res = await fetch(endpoint, {
-        headers: {
-          "apikey": env.SUPABASE_SERVICE_ROLE_KEY,
-          "Authorization": `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`
+      if (!verificarToken()) {
+        return new Response(JSON.stringify({ error: "Clave de acceso incorrecta o faltante (401)" }), {
+          status: 401,
+          headers: corsHeaders
+        });
+      }
+
+      const res = await fetch(
+        `${env.SUPABASE_URL}/rest/v1/projects?select=id,client_code,project_name,service,stage,progress,updated_at&order=updated_at.desc`,
+        {
+          headers: {
+            "apikey": env.SUPABASE_SERVICE_ROLE_KEY,
+            "Authorization": `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`
+          }
         }
-      });
+      );
+
       const text = await res.text();
       return new Response(text, { status: res.status, headers: corsHeaders });
     }
 
+    // 2. Guardar o actualizar proyecto (POST /api/save-project)
     if (url.pathname === "/api/save-project" && request.method === "POST") {
-      const auth = request.headers.get("Authorization") || "";
-      if (env.ADMIN_TOKEN && auth !== `Bearer ${env.ADMIN_TOKEN}`) {
-        return new Response(JSON.stringify({ error: "Clave de acceso inválida (401)" }), {
+      if (!verificarToken()) {
+        return new Response(JSON.stringify({ error: "Clave de acceso incorrecta o faltante (401)" }), {
           status: 401,
           headers: corsHeaders
         });
@@ -56,10 +73,10 @@ export default {
       return new Response(text, { status: res.status, headers: corsHeaders });
     }
 
+    // 3. Eliminar proyecto (DELETE /api/delete-project?id=...)
     if (url.pathname === "/api/delete-project" && request.method === "DELETE") {
-      const auth = request.headers.get("Authorization") || "";
-      if (env.ADMIN_TOKEN && auth !== `Bearer ${env.ADMIN_TOKEN}`) {
-        return new Response(JSON.stringify({ error: "Clave de acceso inválida (401)" }), {
+      if (!verificarToken()) {
+        return new Response(JSON.stringify({ error: "Clave de acceso incorrecta o faltante (401)" }), {
           status: 401,
           headers: corsHeaders
         });
