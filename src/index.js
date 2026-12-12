@@ -27,8 +27,6 @@ export default {
         "apikey": supabaseKey,
         ...extra
       };
-      // Los tokens JWT clásicos (eyJ...) van en Authorization: Bearer;
-      // las claves sb_secret_... se autentican mediante apikey.
       if (supabaseKey.startsWith("eyJ")) {
         headers["Authorization"] = `Bearer ${supabaseKey}`;
       }
@@ -42,7 +40,7 @@ export default {
       return auth === `Bearer ${adminToken}`;
     };
 
-    // 1. Listar proyectos (GET /api/list-projects)
+    // 1. Listar proyectos via RPC SECURITY DEFINER (GET /api/list-projects)
     if (url.pathname === "/api/list-projects" && request.method === "GET") {
       if (!verificarToken()) {
         return new Response(JSON.stringify({ error: "Clave de acceso incorrecta o faltante (401)" }), {
@@ -52,10 +50,12 @@ export default {
       }
 
       try {
-        const endpoint = `${supabaseUrl}/rest/v1/projects?select=id,client_code,project_name,service,stage,progress,updated_at&order=updated_at.desc`;
-        const res = await fetch(endpoint, {
-          method: "GET",
-          headers: buildSupabaseHeaders()
+        const res = await fetch(`${supabaseUrl}/rest/v1/rpc/get_admin_projects_list`, {
+          method: "POST",
+          headers: buildSupabaseHeaders({
+            "Content-Type": "application/json"
+          }),
+          body: JSON.stringify({})
         });
 
         const text = await res.text();
