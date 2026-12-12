@@ -1,6 +1,8 @@
-name = "drawing-web"
-main = "workers/save-project.js"
+name = "drawingarq"
 compatibility_date = "2024-12-11"
+
+[assets]
+directory = "."
 
 [vars]
 SUPABASE_URL = "https://dmbadrapbfbemksmybcu.supabase.co"
