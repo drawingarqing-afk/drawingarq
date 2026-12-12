@@ -28,9 +28,6 @@ build/
 *.min.js
 *.min.css
 
-# Panel interno (no deploy)
-panel-seguimiento.html
-
 # Netlify
 .netlify/
 
