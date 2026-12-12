@@ -72,30 +72,37 @@ export default {
     if (url.pathname === "/api/save-project" && request.method === "POST") {
       if (!verificarToken()) {
         return new Response(JSON.stringify({ error: "Clave de acceso incorrecta o faltante (401)" }), {
-          status: 401,
-          headers: corsHeaders
-        });
+        status: 401,
+        headers: corsHeaders
+       });
       }
 
       try {
         const body = await request.json();
-        const res = await fetch(`${supabaseUrl}/rest/v1/projects`, {
+        const res = await fetch(`${supabaseUrl}/rest/v1/rpc/upsert_project`, {
           method: "POST",
           headers: buildSupabaseHeaders({
-            "Content-Type": "application/json",
-            "Prefer": "resolution=merge-duplicates,return=representation"
+           "Content-Type": "application/json"
           }),
-          body: JSON.stringify(body)
-        });
+          body: JSON.stringify({
+           p_id: body.id,
+           p_client_code: body.client_code,
+           p_encrypted_data: body.encrypted_data,
+           p_project_name: body.project_name,
+           p_service: body.service,
+           p_stage: body.stage,
+           p_progress: Number(body.progress) || 0
+        })
+      });
 
-        const text = await res.text();
-        return new Response(text, { status: res.status, headers: corsHeaders });
-      } catch (err) {
-        return new Response(
-          JSON.stringify({ error: "Error conectando con Supabase al guardar: " + err.message }),
-          { status: 500, headers: corsHeaders }
-        );
-      }
+      const text = await res.text();
+      return new Response(text, { status: res.status, headers: corsHeaders });
+     } catch (err) {
+      return new Response(
+        JSON.stringify({ error: "Error conectando con Supabase al guardar: " + err.message }),
+        { status: 500, headers: corsHeaders }
+      );
+     }
     }
 
     // 3. Eliminar proyecto (DELETE /api/delete-project?id=...)
