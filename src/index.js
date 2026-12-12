@@ -12,17 +12,34 @@ export default {
       return new Response(null, { status: 204, headers: corsHeaders });
     }
 
-    if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) {
+    const supabaseUrl = (env.SUPABASE_URL || "").trim().replace(/\/+$/, "");
+    const supabaseKey = (env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
+
+    if (!supabaseUrl || !supabaseKey) {
       return new Response(
         JSON.stringify({ error: "Faltan SUPABASE_URL o SUPABASE_SERVICE_ROLE_KEY en Cloudflare" }),
         { status: 500, headers: corsHeaders }
       );
     }
 
+    const buildSupabaseHeaders = (extra = {}) => {
+      const headers = {
+        "apikey": supabaseKey,
+        ...extra
+      };
+      // Los tokens JWT clásicos (eyJ...) van en Authorization: Bearer;
+      // las claves sb_secret_... se autentican mediante apikey.
+      if (supabaseKey.startsWith("eyJ")) {
+        headers["Authorization"] = `Bearer ${supabaseKey}`;
+      }
+      return headers;
+    };
+
     const verificarToken = () => {
-      if (!env.ADMIN_TOKEN) return true;
-      const auth = request.headers.get("Authorization") || "";
-      return auth === `Bearer ${env.ADMIN_TOKEN}`;
+      const adminToken = (env.ADMIN_TOKEN || "").trim();
+      if (!adminToken) return true;
+      const auth = (request.headers.get("Authorization") || "").trim();
+      return auth === `Bearer ${adminToken}`;
     };
 
     // 1. Listar proyectos (GET /api/list-projects)
@@ -34,18 +51,21 @@ export default {
         });
       }
 
-      const res = await fetch(
-        `${env.SUPABASE_URL}/rest/v1/projects?select=id,client_code,project_name,service,stage,progress,updated_at&order=updated_at.desc`,
-        {
-          headers: {
-            "apikey": env.SUPABASE_SERVICE_ROLE_KEY,
-            "Authorization": `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`
-          }
-        }
-      );
+      try {
+        const endpoint = `${supabaseUrl}/rest/v1/projects?select=id,client_code,project_name,service,stage,progress,updated_at&order=updated_at.desc`;
+        const res = await fetch(endpoint, {
+          method: "GET",
+          headers: buildSupabaseHeaders()
+        });
 
-      const text = await res.text();
-      return new Response(text, { status: res.status, headers: corsHeaders });
+        const text = await res.text();
+        return new Response(text, { status: res.status, headers: corsHeaders });
+      } catch (err) {
+        return new Response(
+          JSON.stringify({ error: "Error conectando con Supabase al listar: " + err.message }),
+          { status: 500, headers: corsHeaders }
+        );
+      }
     }
 
     // 2. Guardar o actualizar proyecto (POST /api/save-project)
@@ -57,20 +77,25 @@ export default {
         });
       }
 
-      const body = await request.json();
-      const res = await fetch(`${env.SUPABASE_URL}/rest/v1/projects`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "apikey": env.SUPABASE_SERVICE_ROLE_KEY,
-          "Authorization": `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
-          "Prefer": "resolution=merge-duplicates,return=representation"
-        },
-        body: JSON.stringify(body)
-      });
+      try {
+        const body = await request.json();
+        const res = await fetch(`${supabaseUrl}/rest/v1/projects`, {
+          method: "POST",
+          headers: buildSupabaseHeaders({
+            "Content-Type": "application/json",
+            "Prefer": "resolution=merge-duplicates,return=representation"
+          }),
+          body: JSON.stringify(body)
+        });
 
-      const text = await res.text();
-      return new Response(text, { status: res.status, headers: corsHeaders });
+        const text = await res.text();
+        return new Response(text, { status: res.status, headers: corsHeaders });
+      } catch (err) {
+        return new Response(
+          JSON.stringify({ error: "Error conectando con Supabase al guardar: " + err.message }),
+          { status: 500, headers: corsHeaders }
+        );
+      }
     }
 
     // 3. Eliminar proyecto (DELETE /api/delete-project?id=...)
@@ -90,16 +115,20 @@ export default {
         });
       }
 
-      const res = await fetch(`${env.SUPABASE_URL}/rest/v1/projects?id=eq.${encodeURIComponent(id)}`, {
-        method: "DELETE",
-        headers: {
-          "apikey": env.SUPABASE_SERVICE_ROLE_KEY,
-          "Authorization": `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`
-        }
-      });
+      try {
+        const res = await fetch(`${supabaseUrl}/rest/v1/projects?id=eq.${encodeURIComponent(id)}`, {
+          method: "DELETE",
+          headers: buildSupabaseHeaders()
+        });
 
-      const text = await res.text();
-      return new Response(text || JSON.stringify({ ok: true }), { status: res.status, headers: corsHeaders });
+        const text = await res.text();
+        return new Response(text || JSON.stringify({ ok: true }), { status: res.status, headers: corsHeaders });
+      } catch (err) {
+        return new Response(
+          JSON.stringify({ error: "Error conectando con Supabase al eliminar: " + err.message }),
+          { status: 500, headers: corsHeaders }
+        );
+      }
     }
 
     return env.ASSETS.fetch(request);
