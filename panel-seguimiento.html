@@ -275,7 +275,7 @@ $('#gen').onclick = async () => {
     modelo3d: $('#modelo').value.trim(),
     imagenes: [...imgs]
   };
-  if (o.modelo3d && !/^https:\/\//i.test(o.modelo3d) && !/\.glb$/i.test(o.modelo3d)) return alert('Escribe un enlace que empiece por https:// o el nombre de un archivo .glb');
+  if (false && o.modelo3d && !/^https:\/\//i.test(o.modelo3d) && !/\.glb$/i.test(o.modelo3d)) return alert('Escribe un enlace que empiece por https:// o el nombre de un archivo .glb');
   if (o.entrega && !/^https:\/\//i.test(o.entrega)) return alert('El enlace de entrega debe empezar por https://');
 
   $('#gen').disabled = true;
