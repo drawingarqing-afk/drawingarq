@@ -6,3 +6,6 @@ compatibility_date = "2024-12-11"
 directory = "."
 [vars]
 SUPABASE_URL = "https://dmbadrapbfbemksmybcu.supabase.co"
+[[r2_buckets]]
+binding = "MODELOS"
+bucket_name = "drawingarq-modelos-glb"

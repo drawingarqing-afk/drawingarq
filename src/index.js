@@ -138,6 +138,54 @@ export default {
       }
     }
 
+    // 4. Modelo 3D del proyecto desde Cloudflare R2 (GET /api/modelo?id=...&nombre=archivo.glb)
+    if (url.pathname === "/api/modelo" && request.method === "GET") {
+      const id = (url.searchParams.get("id") || "").trim();
+      const nombre = (url.searchParams.get("nombre") || "").trim();
+
+      if (!/^[0-9a-f]{32}$/i.test(id)) {
+        return new Response(JSON.stringify({ error: "Parametro id invalido" }), { status: 400, headers: corsHeaders });
+      }
+      if (!nombre || nombre.length > 200 || /[\/\\]/.test(nombre) || /[\u0000-\u001f]/.test(nombre) || !/\.glb$/i.test(nombre)) {
+        return new Response(JSON.stringify({ error: "Nombre de archivo invalido" }), { status: 400, headers: corsHeaders });
+      }
+      if (!env.MODELOS) {
+        return new Response(JSON.stringify({ error: "Falta la conexion al bucket MODELOS (R2) en Cloudflare" }), { status: 500, headers: corsHeaders });
+      }
+
+      try {
+        // El proyecto debe tener asignado ese archivo en model_3d_url
+        const chk = await fetch(`${supabaseUrl}/rest/v1/projects?id=eq.${id}&select=model_3d_url`, {
+          headers: buildSupabaseHeaders()
+        });
+        const filas = await chk.json();
+        const asignado = Array.isArray(filas) && filas.length ? String(filas[0].model_3d_url || "").trim() : "";
+        if (asignado !== nombre) {
+          return new Response(JSON.stringify({ error: "Ese modelo no esta asignado a este proyecto" }), { status: 403, headers: corsHeaders });
+        }
+
+        const obj = await env.MODELOS.get(nombre);
+        if (!obj) {
+          return new Response(JSON.stringify({ error: "No encontramos el archivo en el bucket de modelos" }), { status: 404, headers: corsHeaders });
+        }
+
+        const etag = obj.httpEtag || null;
+        if (etag && request.headers.get("If-None-Match") === etag) {
+          return new Response(null, { status: 304, headers: { ETag: etag, "Cache-Control": "private, max-age=3600" } });
+        }
+
+        const headers = new Headers({
+          "Content-Type": "model/gltf-binary",
+          "Cache-Control": "private, max-age=3600",
+          "X-Content-Type-Options": "nosniff"
+        });
+        if (etag) headers.set("ETag", etag);
+        return new Response(obj.body, { status: 200, headers });
+      } catch (err) {
+        return new Response(JSON.stringify({ error: "Error obteniendo el modelo: " + err.message }), { status: 500, headers: corsHeaders });
+      }
+    }
+
     return env.ASSETS.fetch(request);
   }
 };

@@ -13,7 +13,7 @@
 <div class="row"><label>Avance (%)<input id="avance" type="number" min="0" max="100" value="0"></label><label>Fecha de actualización<input id="fecha" type="date"></label></div>
 <label>Nota para el cliente<textarea id="nota" placeholder="Ej. Plantas y cortes listos; trabajando las fachadas." style="min-height:80px;font-family:inherit;font-size:14px"></textarea></label>
 <label>Enlace para descargar los archivos finales (Google Drive, opcional; pégalo cuando entregues)<input id="entrega" type="url" placeholder="https://drive.google.com/..."></label>
-<label>Enlace de Drawing Immersive: modelo 3D del proyecto (opcional)<input id="modelo" type="url" placeholder="https://..."></label>
+<label>Modelo 3D del proyecto (opcional): enlace de Drawing Immersive o nombre del archivo .glb<input id="modelo" type="text" placeholder="https://... o nombre del archivo .glb"></label>
 <label>WhatsApp del cliente (opcional; se guarda solo en este computador, nunca en la página)<input id="tel" placeholder="Ej. 3001234567"></label>
 <label>Imágenes del avance (hasta 6; se reducen solas)<input id="fotos" type="file" accept="image/*" multiple></label><div class="prev" id="prev"></div><small id="tam"></small>
 <button type="button" id="gen">Guardar proyecto en Supabase</button>
@@ -275,7 +275,7 @@ $('#gen').onclick = async () => {
     modelo3d: $('#modelo').value.trim(),
     imagenes: [...imgs]
   };
-  if (o.modelo3d && !/^https:\/\//i.test(o.modelo3d)) return alert('El enlace de Drawing Immersive debe empezar por https://');
+  if (o.modelo3d && !/^https:\/\//i.test(o.modelo3d) && !/\.glb$/i.test(o.modelo3d)) return alert('Escribe un enlace que empiece por https:// o el nombre de un archivo .glb');
   if (o.entrega && !/^https:\/\//i.test(o.entrega)) return alert('El enlace de entrega debe empezar por https://');
 
   $('#gen').disabled = true;
@@ -296,7 +296,7 @@ $('#gen').onclick = async () => {
       project_name: o.proyecto,
       service: o.servicio,
       stage: o.etapa,
-      progress: parseInt(o.avance), model_3d_url: o.modelo3d,
+      progress: parseInt(o.avance),
       model_3d_url: o.modelo3d || null
     };
 
