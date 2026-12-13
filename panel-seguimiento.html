@@ -48,7 +48,58 @@ async function cifrar(codigo, obj) {
   return { id, datos: btoa(bin) };
 }
 
+const EDGE_FUNCTION_URL = 'https://dmbadrapbfbemksmybcu.supabase.co/functions/v1/get-project';
+
+async function descifrar(codigo, datos) {
+  const { key } = await derivar(codigo);
+  const b = Uint8Array.from(atob(datos), c => c.charCodeAt(0));
+  const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12) }, key, b.slice(12));
+  return JSON.parse(new TextDecoder().decode(pt));
+}
+
+async function cargarPrevio(codigo, rellenar = false) {
+  try {
+    const resp = await fetch(EDGE_FUNCTION_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: limpiar(codigo), limit: 0 })
+    });
+    if (!resp.ok) return null;
+    const row = await resp.json();
+    const datos = await descifrar(codigo, row.encrypted_data);
+    if (rellenar) rellenarForm(datos);
+    return datos;
+  } catch (e) {
+    console.warn('No se pudo cargar el estado anterior del proyecto:', e);
+    return null;
+  }
+}
+
+function rellenarForm(d) {
+  $('#proyecto').value = d.proyecto || '';
+  if (d.servicio) $('#servicio').value = d.servicio;
+  if (d.etapa) $('#etapa').value = d.etapa;
+  $('#avance').value = parseInt(d.avance) || 0;
+  if (d.actualizado) $('#fecha').value = d.actualizado;
+  $('#nota').value = d.nota || '';
+  $('#entrega').value = d.entrega || '';
+  $('#modelo').value = d.modelo3d || '';
+  imgs = Array.isArray(d.imagenes) ? [...d.imagenes] : [];
+  renderPrev();
+}
+
+function mismoProyecto(a, b) {
+  const campos = ['servicio', 'etapa', 'avance', 'actualizado', 'nota', 'entrega', 'modelo3d'];
+  const texto = v => String(v ?? '').trim();
+  if ((texto(a.proyecto) || 'Proyecto') !== (texto(b.proyecto) || 'Proyecto')) return false;
+  if (campos.some(k => texto(a[k]) !== texto(b[k]))) return false;
+  const ia = Array.isArray(a.imagenes) ? a.imagenes : [];
+  const ib = Array.isArray(b.imagenes) ? b.imagenes : [];
+  return ia.length === ib.length && ia.every((v, i) => v === ib[i]);
+}
+
 const $ = s => document.querySelector(s);
+
 const MAX = 6;
 let imgs = [], ultimo = null;
 
@@ -180,7 +231,7 @@ function renderLista(lista) {
       $('#avance').value = x.progress || 0;
       $('#tel').value = localStorage.getItem('tel_' + x.client_code) || '';
       window.scrollTo({ top: 0, behavior: 'smooth' });
-      alert('Código y metadatos cargados arriba. Completa nota/imágenes si deseas actualizar y pulsa "Guardar proyecto en Supabase".');
+	  cargarPrevio(x.client_code, true).then(prev => alert(prev ? 'Datos del proyecto cargados arriba. Modifica lo que necesites y pulsa "Guardar proyecto en Supabase".' : 'No se pudo cargar el contenido anterior (nota, imágenes, enlaces). Si guardas ahora, esos datos quedarían vacíos.'));
     };
     const d = document.createElement('button');
     d.className = 'sec';
@@ -229,6 +280,12 @@ $('#gen').onclick = async () => {
 
   $('#gen').disabled = true;
   $('#gen').textContent = 'Guardando…';
+  const prev = await cargarPrevio(c);
+  if (prev && mismoProyecto(prev, o)) {
+    $('#gen').disabled = false;
+    $('#gen').textContent = 'Guardar proyecto en Supabase';
+    return alert('No hay cambios para guardar.');
+  }
 
   try {
     const r = await cifrar(c, o);
