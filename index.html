@@ -91,7 +91,7 @@ async function buscar(codigo){
       throw new Error("server");
     }
     const project=await resp.json();
-    return await descifrar(c,project.encrypted_data);
+    const datos=await descifrar(c,project.encrypted_data);if(datos&&typeof project.model_3d_url==='string'&&/^https:\/\//i.test(project.model_3d_url))datos.modelo3d=project.model_3d_url;return datos
   }catch(e){
     if(e.message==="server")throw new Error("server");
     throw new Error("descifrar");
