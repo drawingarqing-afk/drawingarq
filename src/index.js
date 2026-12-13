@@ -79,7 +79,7 @@ export default {
 
       try {
         const body = await request.json();
-        const res = await fetch(`${supabaseUrl}/rest/v1/rpc/upsert_project`, {
+        const res = await fetch(`${supabaseUrl}/rest/v1/rpc/upsert_project_v2`, {
           method: "POST",
           headers: buildSupabaseHeaders({
            "Content-Type": "application/json"
@@ -91,7 +91,7 @@ export default {
            p_project_name: body.project_name,
            p_service: body.service,
            p_stage: body.stage,
-           p_progress: Number(body.progress) || 0
+           p_progress: Number(body.progress) || 0, p_model_3d_url: typeof body.model_3d_url === "string" ? body.model_3d_url : null
         })
       });
 
