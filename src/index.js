@@ -1,3 +1,33 @@
+// ===== Modelo 3D desde Cloudflare R2 =====
+let listaCache = null;
+
+// Compara nombres ignorando mayúsculas, tildes, espacios, guiones y paréntesis
+const normalizarNombre = (s) => String(s)
+  .normalize("NFD")
+  .replace(/[\u0300-\u036f]/g, "")
+  .normalize("NFKC")
+  .toLowerCase()
+  .replace(/[^a-z0-9]/g, "");
+
+// Busca en el bucket un objeto cuyo nombre coincida de forma flexible
+async function buscarEnBucket(bucket, nombre) {
+  const ahora = Date.now();
+  let claves = listaCache && listaCache.exp > ahora ? listaCache.claves : null;
+  if (!claves) {
+    claves = [];
+    let cursor;
+    do {
+      const lista = await bucket.list({ cursor, limit: 1000 });
+      for (const o of lista.objects || []) claves.push(o.key);
+      cursor = lista.truncated ? lista.cursor : undefined;
+    } while (cursor);
+    listaCache = { claves, exp: ahora + 60000 };
+  }
+  const pedido = normalizarNombre(nombre);
+  const coincidencias = claves.filter((k) => normalizarNombre(k.split("/").pop()) === pedido);
+  return coincidencias.length === 1 ? coincidencias[0] : null;
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -164,7 +194,12 @@ export default {
           return new Response(JSON.stringify({ error: "Ese modelo no esta asignado a este proyecto" }), { status: 403, headers: corsHeaders });
         }
 
-        const obj = await env.MODELOS.get(nombre);
+        let obj = await env.MODELOS.get(nombre);
+        if (!obj) {
+          // El nombre puede diferir en espacios, guiones o paréntesis: se busca de forma flexible
+          const clave = await buscarEnBucket(env.MODELOS, nombre);
+          if (clave) obj = await env.MODELOS.get(clave);
+        }
         if (!obj) {
           return new Response(JSON.stringify({ error: "No encontramos el archivo en el bucket de modelos" }), { status: 404, headers: corsHeaders });
         }
